@@ -1,0 +1,13 @@
+# Allowed hostnames — one per line
+# Comments and blank lines are ignored
+# Subdomains are automatically allowed (e.g. sub.api.anthropic.com)
+api.anthropic.com
+anthropic.com
+statsig.anthropic.com
+sentry.io
+claude.ai
+api.claude.ai
+platform.claude.com
+google.com
+www.google.com
+google.ca

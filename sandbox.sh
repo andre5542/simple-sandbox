@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Launch Claude inside the bwrap+eBPF sandbox.
+# Requires init.sh to have been run first.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+NETNS="claude-sandbox"
+
+# ── detect real user (in case running via sudo) ────────────────────────────────
+if [[ -n "${SUDO_USER:-}" ]]; then
+    REAL_USER="$SUDO_USER"
+    REAL_UID=$(id -u "$SUDO_USER")
+    REAL_GID=$(id -g "$SUDO_USER")
+    REAL_HOME=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+else
+    REAL_USER="$USER"
+    REAL_UID=$(id -u)
+    REAL_GID=$(id -g)
+    REAL_HOME="$HOME"
+fi
+
+# ── arguments ──────────────────────────────────────────────────────────────────
+if [[ $# -lt 1 ]]; then
+    echo "Usage: $0 <project-dir> [prompt]" >&2
+    exit 1
+fi
+
+PROJECT_DIR="$(realpath "$1")"
+PROMPT="${2:-}"
+
+if [[ ! -d "$PROJECT_DIR" ]]; then
+    echo "Error: '$PROJECT_DIR' is not a directory" >&2
+    exit 1
+fi
+
+# ── sanity checks ──────────────────────────────────────────────────────────────
+if ! ip netns list | grep -q "^$NETNS"; then
+    echo "Network namespace '$NETNS' not found — run init.sh first" >&2
+    exit 1
+fi
+
+if [[ ! -e /sys/fs/bpf/allowed_ips ]]; then
+    echo "BPF map not found — run init.sh first" >&2
+    exit 1
+fi
+
+# ── optionally refresh whitelist IPs before launch ────────────────────────────
+echo "Refreshing whitelist IPs..."
+if ! "$SCRIPT_DIR/update-whitelist.sh"; then
+    echo "Warning: whitelist update failed, continuing anyway..." >&2
+fi
+
+# ── launch ─────────────────────────────────────────────────────────────────────
+echo "Launching sandbox..."
+exec ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
+    `# System binaries & libraries` \
+    --ro-bind /usr                    /usr                    \
+    --ro-bind /lib                    /lib                    \
+    --ro-bind /lib64                  /lib64                  \
+    --ro-bind /bin                    /bin                    \
+    --ro-bind /opt/claude-code        /opt/claude-code        \
+    `# Network & auth config` \
+    --ro-bind /etc/resolv.conf        /etc/resolv.conf        \
+    --ro-bind /etc/hosts              /etc/hosts              \
+    --ro-bind /etc/ssl                /etc/ssl                \
+    --ro-bind /etc/passwd             /etc/passwd             \
+    --ro-bind /etc/group              /etc/group              \
+    `# Virtual filesystems` \
+    --tmpfs  /tmp                                             \
+    --tmpfs  /home                                            \
+    --dir    "$REAL_HOME"                                     \
+    `# Writable mounts` \
+    --bind   "$PROJECT_DIR"           "$PROJECT_DIR"          \
+    --bind   "$REAL_HOME/.claude"          "$REAL_HOME/.claude"         \
+    --bind   "$REAL_HOME/.claude.json"          "$REAL_HOME/.claude.json"         \
+    --proc   /proc                                            \
+    --dev    /dev                                             \
+    `# Sandbox options — share-net uses the netns we exec'd into above` \
+    --share-net                                               \
+    --unshare-pid                                             \
+    --die-with-parent                                         \
+    --chdir  "$PROJECT_DIR"                                   \
+    `# Blocked env files` \
+    --ro-bind /dev/null  "$PROJECT_DIR/.env"                  \
+    --ro-bind /dev/null  "$PROJECT_DIR/.env.local"            \
+    --ro-bind /dev/null  "$PROJECT_DIR/.env.production"       \
+    "$(command -v claude)" -d api --dangerously-skip-permissions \
+        ${PROMPT:+"$PROMPT"}
+
