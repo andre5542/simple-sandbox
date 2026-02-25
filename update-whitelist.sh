@@ -17,14 +17,15 @@ if [[ ! -e "$MAP_PATH" ]]; then
 fi
 
 # helper: IPv4 dotted-decimal → space-separated hex bytes (no 0x prefix)
-# BPF program reads ip->daddr directly (network byte order bytes)
-# Format for bpftool: "key hex a0 4f 68 0a"
-# NOTE: ip->daddr is in network byte order (big-endian), so we reverse the bytes
+# BPF program reads ip->daddr as __u32 on little-endian, which reverses the bytes
+# from how they appear in the IP header. We need to store the bytes in the order
+# they appear in the packet so that when BPF reads them as __u32 on LE, it matches.
+# Format for bpftool: "key hex a0 4f 68 0a" for IP 160.79.104.10
 ip_to_hex() {
     local ip="$1"
-    # Split IP into octets, then reverse the order for network byte order
     IFS=. read -r o1 o2 o3 o4 <<< "$ip"
-    printf '%02x %02x %02x %02x\n' "$o4" "$o3" "$o2" "$o1"
+    # Store in normal order (as bytes appear in IP header)
+    printf '%02x %02x %02x %02x\n' "$o1" "$o2" "$o3" "$o4"
 }
 
 # ── resolve hostnames ──────────────────────────────────────────────────────────

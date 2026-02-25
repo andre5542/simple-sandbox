@@ -2,6 +2,7 @@
 #include <linux/if_ether.h>
 #include <linux/ip.h>
 #include <linux/tcp.h>
+#include <linux/udp.h>
 #include <linux/pkt_cls.h>
 #include <linux/in.h>
 #include <bpf/bpf_helpers.h>
@@ -34,19 +35,43 @@ int egress_filter(struct __sk_buff *skb)
     if ((void *)(ip + 1) > data_end)
         return TC_ACT_SHOT;
 
-    // only filter TCP (let DNS/UDP through so resolution works)
-    if (ip->protocol != IPPROTO_TCP)
+    // Filter TCP and UDP (but allow DNS on UDP port 53)
+    if (ip->protocol == IPPROTO_UDP) {
+        struct udphdr *udp = (void *)(ip + 1);
+        if ((void *)(udp + 1) > data_end)
+            return TC_ACT_SHOT;
+
+        // Allow DNS queries and responses (port 53)
+        if (udp->dest == bpf_htons(53) || udp->source == bpf_htons(53))
+            return TC_ACT_OK;
+
+        // For other UDP, check whitelist
+        __u32 dst = ip->daddr;
+        __u8 *allowed = bpf_map_lookup_elem(&allowed_ips, &dst);
+
+        if (!allowed) {
+            bpf_printk("blocked UDP: %x\n", bpf_ntohl(dst));
+            return TC_ACT_SHOT;
+        }
+
         return TC_ACT_OK;
 
-    __u32 dst = ip->daddr;
-    __u8 *allowed = bpf_map_lookup_elem(&allowed_ips, &dst);
+    } else if (ip->protocol == IPPROTO_TCP) {
+        // Check TCP whitelist
+        __u32 dst = ip->daddr;
+        __u8 *allowed = bpf_map_lookup_elem(&allowed_ips, &dst);
 
-    if (!allowed) {
-        bpf_printk("blocked: %x\n", bpf_ntohl(dst));
-        return TC_ACT_SHOT;
+        if (!allowed) {
+            bpf_printk("blocked TCP: %x\n", bpf_ntohl(dst));
+            return TC_ACT_SHOT;
+        }
+
+        return TC_ACT_OK;
+
+    } else {
+        // Allow ICMP and other protocols
+        return TC_ACT_OK;
     }
-
-    return TC_ACT_OK;
 }
 
 char _license[] SEC("license") = "GPL";
