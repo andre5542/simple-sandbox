@@ -19,9 +19,12 @@ fi
 # helper: IPv4 dotted-decimal → space-separated hex bytes (no 0x prefix)
 # BPF program reads ip->daddr directly (network byte order bytes)
 # Format for bpftool: "key hex a0 4f 68 0a"
+# NOTE: ip->daddr is in network byte order (big-endian), so we reverse the bytes
 ip_to_hex() {
     local ip="$1"
-    printf '%02x %02x %02x %02x\n' $(echo "$ip" | tr '.' ' ')
+    # Split IP into octets, then reverse the order for network byte order
+    IFS=. read -r o1 o2 o3 o4 <<< "$ip"
+    printf '%02x %02x %02x %02x\n' "$o4" "$o3" "$o2" "$o1"
 }
 
 # ── resolve hostnames ──────────────────────────────────────────────────────────

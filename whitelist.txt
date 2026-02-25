@@ -11,3 +11,4 @@ platform.claude.com
 google.com
 www.google.com
 google.ca
+yahoo.com
