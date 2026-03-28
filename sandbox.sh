@@ -12,11 +12,13 @@ if [[ -n "${SUDO_USER:-}" ]]; then
     REAL_UID=$(id -u "$SUDO_USER")
     REAL_GID=$(id -g "$SUDO_USER")
     REAL_HOME=$(getent passwd "$SUDO_USER" | cut -d: -f6)
+    CLAUDE=$(readlink -f "$REAL_HOME/.local/bin/claude")
 else
     REAL_USER="$USER"
     REAL_UID=$(id -u)
     REAL_GID=$(id -g)
     REAL_HOME="$HOME"
+    CLAUDE=$(readlink -f "$REAL_HOME/.local/bin/claude")
 fi
 
 # ── arguments ──────────────────────────────────────────────────────────────────
@@ -58,7 +60,6 @@ exec ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
     --ro-bind /lib                    /lib                    \
     --ro-bind /lib64                  /lib64                  \
     --ro-bind /bin                    /bin                    \
-    --ro-bind /opt/claude-code        /opt/claude-code        \
     `# Network & auth config` \
     --ro-bind /etc/resolv.conf        /etc/resolv.conf        \
     --ro-bind /etc/hosts              /etc/hosts              \
@@ -70,6 +71,7 @@ exec ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
     --tmpfs  /home                                            \
     --dir    "$REAL_HOME"                                     \
     `# Writable mounts` \
+    --ro-bind "$REAL_HOME/.local"     "$REAL_HOME/.local"     \
     --bind   "$PROJECT_DIR"           "$PROJECT_DIR"          \
     --bind   "$REAL_HOME/.claude"          "$REAL_HOME/.claude"         \
     --bind   "$REAL_HOME/.claude.json"          "$REAL_HOME/.claude.json"         \
@@ -84,6 +86,6 @@ exec ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
     --ro-bind /dev/null  "$PROJECT_DIR/.env"                  \
     --ro-bind /dev/null  "$PROJECT_DIR/.env.local"            \
     --ro-bind /dev/null  "$PROJECT_DIR/.env.production"       \
-    "$(command -v claude)" -d api --dangerously-skip-permissions \
+    "$CLAUDE" -d api --dangerously-skip-permissions \
         ${PROMPT:+"$PROMPT"}
 
