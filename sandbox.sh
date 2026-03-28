@@ -5,6 +5,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NETNS="claude-sandbox"
+SANDBOX_CONFIG_DIR="$SCRIPT_DIR/.claude-sandbox"
 
 # ── detect real user (in case running via sudo) ────────────────────────────────
 if [[ -n "${SUDO_USER:-}" ]]; then
@@ -46,6 +47,26 @@ if [[ ! -e /sys/fs/bpf/allowed_ips ]]; then
     exit 1
 fi
 
+# ── initialize isolated Claude config ─────────────────────────────────────────
+if [[ ! -d "$SANDBOX_CONFIG_DIR" ]]; then
+    echo "Creating isolated Claude config directory..."
+    mkdir -p "$SANDBOX_CONFIG_DIR"
+
+    # Optionally copy existing config (comment out if you want to auth separately)
+    if [[ -f "$REAL_HOME/.claude.json" ]]; then
+        echo "Copying existing Claude config to sandbox (one-time setup)..."
+        cp "$REAL_HOME/.claude.json" "$SANDBOX_CONFIG_DIR/.claude.json"
+    fi
+
+    if [[ -d "$REAL_HOME/.claude" ]]; then
+        cp -r "$REAL_HOME/.claude" "$SANDBOX_CONFIG_DIR/.claude"
+    fi
+
+    # Set ownership to real user (since this runs as root via sudo)
+    chown -R "$REAL_UID:$REAL_GID" "$SANDBOX_CONFIG_DIR"
+    echo "Isolated config created at: $SANDBOX_CONFIG_DIR"
+fi
+
 # ── optionally refresh whitelist IPs before launch ────────────────────────────
 echo "Refreshing whitelist IPs..."
 if ! "$SCRIPT_DIR/update-whitelist.sh"; then
@@ -73,8 +94,8 @@ exec ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
     `# Writable mounts` \
     --ro-bind "$REAL_HOME/.local"     "$REAL_HOME/.local"     \
     --bind   "$PROJECT_DIR"           "$PROJECT_DIR"          \
-    --bind   "$REAL_HOME/.claude"          "$REAL_HOME/.claude"         \
-    --bind   "$REAL_HOME/.claude.json"          "$REAL_HOME/.claude.json"         \
+    --bind   "$SANDBOX_CONFIG_DIR/.claude"          "$REAL_HOME/.claude"         \
+    --bind   "$SANDBOX_CONFIG_DIR/.claude.json"          "$REAL_HOME/.claude.json"         \
     --proc   /proc                                            \
     --dev    /dev                                             \
     `# Sandbox options — share-net uses the netns we exec'd into above` \
@@ -86,6 +107,6 @@ exec ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
     --ro-bind /dev/null  "$PROJECT_DIR/.env"                  \
     --ro-bind /dev/null  "$PROJECT_DIR/.env.local"            \
     --ro-bind /dev/null  "$PROJECT_DIR/.env.production"       \
-    "$CLAUDE" -d api --dangerously-skip-permissions \
+    "$CLAUDE" -d api --allow-dangerously-skip-permissions \
         ${PROMPT:+"$PROMPT"}
 

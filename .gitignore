@@ -1,0 +1,5 @@
+# eBPF compiled object
+filter.bpf.o
+
+# Isolated Claude config for sandbox (contains API keys)
+.claude-sandbox/
