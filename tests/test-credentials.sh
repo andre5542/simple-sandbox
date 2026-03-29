@@ -2,6 +2,8 @@
 # Test if .claude directory is properly accessible in sandbox
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SANDBOX_CONFIG_DIR="$SCRIPT_DIR/.claude-sandbox"
 NETNS="claude-sandbox"
 REAL_USER="$USER"
 REAL_HOME="$HOME"
@@ -18,7 +20,7 @@ sudo ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
     --tmpfs /home \
     --dir "$REAL_HOME" \
     --bind "$(pwd)" "$(pwd)" \
-    --bind "$REAL_HOME/.claude" "$REAL_HOME/.claude" \
+    --bind "$SANDBOX_CONFIG_DIR/.claude" "$REAL_HOME/.claude" \
     --proc /proc \
     --dev /dev \
     --share-net \
