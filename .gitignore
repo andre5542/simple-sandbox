@@ -3,3 +3,11 @@ filter.bpf.o
 
 # Isolated Claude config for sandbox (contains API keys)
 .claude-sandbox/
+
+# Local Claude Code settings
+.claude/
+
+# Environment files
+.env
+.env.*
+!.env.example

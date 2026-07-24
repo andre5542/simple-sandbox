@@ -12,3 +12,5 @@ google.com
 www.google.com
 google.ca
 yahoo.com
+oauth2.googleapis.com
+www.googleapis.com
