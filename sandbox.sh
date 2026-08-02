@@ -24,12 +24,18 @@ fi
 
 # ── arguments ──────────────────────────────────────────────────────────────────
 if [[ $# -lt 1 ]]; then
-    echo "Usage: $0 <project-dir> [prompt]" >&2
+    echo "Usage: $0 <project-dir> [claude-args...]" >&2
+    echo "  e.g. $0 .            'fix the tests'   # one-shot prompt" >&2
+    echo "       $0 . -c                           # continue last session" >&2
+    echo "       $0 . -r                           # session picker" >&2
     exit 1
 fi
 
 PROJECT_DIR="$(realpath "$1")"
-PROMPT="${2:-}"
+shift
+# Everything after the project dir is forwarded verbatim to claude — flags
+# (-c/-r/--resume <id>) as well as a bare prompt.
+CLAUDE_ARGS=("$@")
 
 if [[ ! -d "$PROJECT_DIR" ]]; then
     echo "Error: '$PROJECT_DIR' is not a directory" >&2
@@ -107,6 +113,7 @@ exec ip netns exec "$NETNS" sudo -u "$REAL_USER" -- bwrap \
     --ro-bind /dev/null  "$PROJECT_DIR/.env"                  \
     --ro-bind /dev/null  "$PROJECT_DIR/.env.local"            \
     --ro-bind /dev/null  "$PROJECT_DIR/.env.production"       \
+    --ro-bind /sys/devices/system/cpu  /sys/devices/system/cpu       \
     "$CLAUDE" -d api --allow-dangerously-skip-permissions \
-        ${PROMPT:+"$PROMPT"}
+        "${CLAUDE_ARGS[@]}"
 

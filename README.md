@@ -26,8 +26,23 @@ nano whitelist.txt
 sudo ./init.sh
 
 # 3. launch
-sudo ./sandbox.sh
+sudo ./sandbox.sh <project-dir>
 ```
+
+Anything after the project dir is forwarded straight to `claude`:
+
+```bash
+sudo ./sandbox.sh . 'fix the tests'   # one-shot prompt
+sudo ./sandbox.sh . -c                # continue the last session
+sudo ./sandbox.sh . -r                # interactive session picker
+```
+
+## Sessions
+
+Transcripts live in `.claude-sandbox/.claude/projects/`, which is bind-mounted
+into the sandbox, so `-c` / `-r` work across launches. This history is separate
+from your host `~/.claude` — the config is copied once on first launch and the
+two diverge from there, so host sessions are not resumable inside the sandbox.
 
 ## Files
 
