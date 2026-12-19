@@ -98,6 +98,13 @@ sysctl -w net.ipv4.ip_forward=1
 iptables -t nat -C POSTROUTING -s "${SANDBOX_IP}/24" -j MASQUERADE 2>/dev/null \
     || iptables -t nat -A POSTROUTING -s "${SANDBOX_IP}/24" -j MASQUERADE
 
+# Docker (and some firewalls) set the FORWARD policy to DROP, which silently
+# blocks all sandbox traffic even though NAT is in place.
+iptables -C FORWARD -i "$VETH_HOST" -j ACCEPT 2>/dev/null \
+    || iptables -I FORWARD -i "$VETH_HOST" -j ACCEPT
+iptables -C FORWARD -o "$VETH_HOST" -m state --state RELATED,ESTABLISHED -j ACCEPT 2>/dev/null \
+    || iptables -I FORWARD -o "$VETH_HOST" -m state --state RELATED,ESTABLISHED -j ACCEPT
+
 # ── populate initial whitelist ─────────────────────────────────────────────────
 echo "Populating initial whitelist..."
 "$SCRIPT_DIR/update-whitelist.sh"
